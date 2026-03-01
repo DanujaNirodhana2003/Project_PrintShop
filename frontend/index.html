@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Print Shop - Secure Upload</title>
+    <link rel="stylesheet" href="styles.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+
+<body>
+    <div class="container">
+        <header>
+            <h1>Print Direct</h1>
+            <p>Upload your document securely</p>
+        </header>
+
+        <main id="app-content">
+            <!-- Loading State -->
+            <div id="loading" class="state-card active">
+                <div class="spinner"></div>
+                <h2>Connecting to Shop...</h2>
+            </div>
+
+            <!-- Error State -->
+            <div id="error" class="state-card hidden">
+                <div class="icon error-icon">⚠️</div>
+                <h2>Connection Error</h2>
+                <p id="error-message">Unable to connect to the print shop. Please scan the QR code again.</p>
+                <button onclick="window.location.reload()" class="btn btn-secondary">Try Again</button>
+            </div>
+
+            <!-- Upload State -->
+            <div id="upload" class="state-card hidden">
+                <div class="shop-info">
+                    <span class="badge">Connected</span>
+                    <span id="shop-id-display">Shop ID: ...</span>
+                </div>
+
+                <form id="upload-form" class="upload-zone">
+                    <div class="upload-icon">📄</div>
+                    <h3>Select a PDF to Print</h3>
+                    <p class="file-limits">Max size: 50MB</p>
+
+                    <input type="file" id="file-input" accept="application/pdf" class="file-input" required>
+                    <label for="file-input" class="btn btn-primary btn-upload">Choose File</label>
+                    <span id="file-name" class="file-name-display">No file chosen</span>
+
+                    <div class="progress-bar hidden" id="progress-container">
+                        <div class="progress" id="progress"></div>
+                    </div>
+
+                    <button type="submit" id="submit-btn" class="btn btn-primary btn-submit hidden" disabled>Upload
+                        File</button>
+                </form>
+            </div>
+
+            <!-- Success State -->
+            <div id="success" class="state-card hidden">
+                <div class="icon success-icon">✅</div>
+                <h2>Upload Complete!</h2>
+                <p>Your document has been sent directly to the print shop computer.</p>
+                <div class="session-box">
+                    <p>Tell the clerk your Session ID:</p>
+                    <h3 id="session-disp"></h3>
+                </div>
+                <button onclick="window.location.reload()" class="btn btn-secondary mt-1">Upload Another File</button>
+            </div>
+        </main>
+
+        <footer>
+            <p>&copy; 2026 Print Direct Systems</p>
+        </footer>
+    </div>
+    <!-- We will load socket.io to automatically register connection for live counting -->
+    <script src="https://cdn.socket.io/4.7.4/socket.io.min.js"></script>
+    <script src="app.js"></script>
+</body>
+
+</html>

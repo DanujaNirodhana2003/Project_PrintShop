@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Print Shop Dashboard</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+
+    <script src="https://cdn.socket.io/4.7.4/socket.io.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+</head>
+
+<body>
+    <div class="app-container">
+        <!-- Left Sidebar -->
+        <aside class="sidebar left-sidebar">
+            <div class="logo">
+                <span class="icon">🖨️</span>
+                <h2>Print Direct</h2>
+                <span class="badge" id="connection-status">Connecting...</span>
+            </div>
+
+            <div class="shop-info">
+                <p>Shop ID</p>
+                <h3 id="sidebar-shop-id">SHOP_123</h3>
+            </div>
+
+            <div class="qr-section">
+                <p>Customer Scan QR</p>
+                <div class="qr-container">
+                    <div id="qr-code"></div>
+                </div>
+                <p class="qr-url" id="qr-url-display">http://localhost:3000/?shop=SHOP_123</p>
+            </div>
+
+            <div class="stats">
+                <div class="stat-card">
+                    <h4 id="stat-total">0</h4>
+                    <p>Total Jobs</p>
+                </div>
+                <div class="stat-card warning">
+                    <h4 id="stat-waiting">0</h4>
+                    <p>Waiting</p>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="content">
+            <header class="topbar">
+                <h1>Incoming Jobs Pipeline</h1>
+                <div class="actions">
+                    <button class="btn btn-outline" onclick="window.location.reload()">Refresh Data</button>
+                    <button class="btn btn-outline" id="change-server-btn">Change Server IP</button>
+                </div>
+            </header>
+
+            <div class="jobs-grid" id="jobs-container">
+                <div class="empty-state" id="empty-state">
+                    <span class="empty-icon">📂</span>
+                    <h3>No jobs yet</h3>
+                    <p>When a customer uploads a file, it will appear here instantly.</p>
+                </div>
+            </div>
+        </main>
+
+        <!-- Right Sidebar (Connected Clients) -->
+        <aside class="sidebar right-sidebar">
+            <div class="sidebar-header">
+                <h2>Connected Customers</h2>
+                <span class="badge connected" id="stat-clients">0 Active</span>
+            </div>
+            <div class="clients-list" id="clients-container">
+                <div class="empty-clients" id="empty-clients">
+                    <p>Waiting for customers to scan QR...</p>
+                </div>
+            </div>
+        </aside>
+    </div>
+
+    <!-- Template for a job card -->
+    <template id="job-card-template">
+        <div class="job-card">
+            <div class="job-header">
+                <span class="session-id"></span>
+                <span class="time"></span>
+            </div>
+            <div class="job-body">
+                <div class="file-info">
+                    <span class="file-icon">📄</span>
+                    <h3 class="file-name" title=""></h3>
+                </div>
+                <div class="job-actions" style="margin-top: 1rem; text-align: right;">
+                    <button class="btn btn-outline btn-open-pdf"
+                        style="padding: 0.3rem 0.6rem; font-size: 0.8rem; border-color: var(--primary); color: var(--primary);">Open
+                        PDF</button>
+                    <button class="btn btn-outline btn-delete"
+                        style="padding: 0.3rem 0.6rem; font-size: 0.8rem; border-color: #ef4444; color: #ef4444; margin-left: 0.5rem;">Delete</button>
+                </div>
+            </div>
+            <div class="job-footer">
+                <div class="status-badge"></div>
+                <select class="status-select">
+                    <option value="Waiting">Waiting</option>
+                    <option value="Printing">Printing</option>
+                    <option value="Done">Done</option>
+                </select>
+            </div>
+        </div>
+    </template>
+
+    <!-- Template for a connected client item -->
+    <template id="client-item-template">
+        <div class="client-item">
+            <span class="client-dot pulse"></span>
+            <div class="client-details">
+                <h4>ID: <span class="client-id"></span></h4>
+                <p>Connected just now</p>
+            </div>
+        </div>
+    </template>
+
+    <script src="app.js"></script>
+</body>
+
+</html>

@@ -1,0 +1,6 @@
+node_modules/
+backend/node_modules/
+desktop/node_modules/
+backend/uploads/
+*.db
+.DS_Store
