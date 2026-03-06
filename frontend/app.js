@@ -59,7 +59,9 @@ document.addEventListener('DOMContentLoaded', () => {
             showView('upload');
 
             // Connect to WebSocket to announce presence to the desktop app
-            const socket = io(API_BASE.replace('/api', ''));
+            // Force websocket transport - required for Cloudflare tunnel connections
+            const socketUrl = window.location.origin;
+            const socket = io(socketUrl, { transports: ['websocket'] });
             socket.on('connect', () => {
                 socket.emit('join_shop_client', { shopId: currentShopId, sessionId: currentSessionId });
             });

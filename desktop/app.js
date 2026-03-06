@@ -49,7 +49,79 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
+    // --- Shop Name Customization ---
+    const shopNameDisplay = document.getElementById('shop-name-display');
+    const shopNameLabel = document.getElementById('sidebar-shop-id');
+    let savedShopName = localStorage.getItem('printshop_name') || 'My Print Shop';
+    shopNameDisplay.textContent = savedShopName;
+    shopNameLabel.textContent = savedShopName;
+
+    document.getElementById('edit-name-btn').addEventListener('click', () => {
+        const modal = document.getElementById('rename-modal');
+        const input = document.getElementById('rename-input');
+        input.value = shopNameDisplay.textContent;
+        modal.style.display = 'flex';
+        // Small delay so Electron renders the modal before focusing
+        setTimeout(() => {
+            input.focus();
+            input.select();
+        }, 80);
+    });
+
+    function saveRename() {
+        const input = document.getElementById('rename-input');
+        const newName = input.value.trim();
+        if (newName) {
+            localStorage.setItem('printshop_name', newName);
+            shopNameDisplay.textContent = newName;
+            shopNameLabel.textContent = newName;
+        }
+        document.getElementById('rename-modal').style.display = 'none';
+    }
+
+    document.getElementById('rename-save').addEventListener('click', saveRename);
+    document.getElementById('rename-cancel').addEventListener('click', () => {
+        document.getElementById('rename-modal').style.display = 'none';
+    });
+    document.getElementById('rename-input').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') saveRename();
+        if (e.key === 'Escape') document.getElementById('rename-modal').style.display = 'none';
+    });
+
+    // --- Download QR Code ---
+    document.getElementById('download-qr-btn').addEventListener('click', () => {
+        const qrImg = document.querySelector('#qr-code img');
+        const qrCvs = document.querySelector('#qr-code canvas');
+        if (qrImg) {
+            const a = document.createElement('a');
+            a.href = qrImg.src;
+            a.download = 'printshop-qr.png';
+            a.click();
+        } else if (qrCvs) {
+            const a = document.createElement('a');
+            a.href = qrCvs.toDataURL('image/png');
+            a.download = 'printshop-qr.png';
+            a.click();
+        } else {
+            alert('QR code not ready yet. Please wait a moment and try again.');
+        }
+    });
+
+    // --- Copy URL to Clipboard ---
+    document.getElementById('copy-url-btn').addEventListener('click', () => {
+        const url = document.getElementById('qr-url-display').textContent;
+        navigator.clipboard.writeText(url).then(() => {
+            const btn = document.getElementById('copy-url-btn');
+            const original = btn.textContent;
+            btn.textContent = '✅ Copied!';
+            setTimeout(() => { btn.textContent = original; }, 2000);
+        }).catch(() => {
+            prompt('Copy this URL:', url);
+        });
+    });
+
     // --- QR Code Generation ---
+
     // qrContainer is the div that holds the QR code image
     const qrContainer = document.getElementById('qr-code');
 

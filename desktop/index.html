@@ -18,13 +18,16 @@
         <aside class="sidebar left-sidebar">
             <div class="logo">
                 <span class="icon">🖨️</span>
-                <h2>Print Direct</h2>
+                <h2 id="shop-name-display">Print Direct</h2>
                 <span class="badge" id="connection-status">Connecting...</span>
             </div>
 
             <div class="shop-info">
-                <p>Shop ID</p>
-                <h3 id="sidebar-shop-id">SHOP_123</h3>
+                <div style="display:flex; align-items:center; justify-content:space-between;">
+                    <p style="margin:0;">Shop Name</p>
+                    <button id="edit-name-btn" title="Edit shop name" style="background:none;border:none;cursor:pointer;font-size:1rem;padding:2px 6px;color:var(--text-muted);">✏️</button>
+                </div>
+                <h3 id="sidebar-shop-id">My Print Shop</h3>
             </div>
 
             <div class="qr-section">
@@ -33,6 +36,10 @@
                     <div id="qr-code"></div>
                 </div>
                 <p class="qr-url" id="qr-url-display">http://localhost:3000/?shop=SHOP_123</p>
+                <div style="display:flex; gap:0.5rem; margin-top:0.6rem;">
+                    <button id="download-qr-btn" class="btn btn-outline" style="flex:1; font-size:0.75rem; padding:0.35rem 0.5rem;">⬇ Download QR</button>
+                    <button id="copy-url-btn" class="btn btn-outline" style="flex:1; font-size:0.75rem; padding:0.35rem 0.5rem;">📋 Copy URL</button>
+                </div>
             </div>
 
             <div class="stats">
@@ -123,6 +130,19 @@
     </template>
 
     <script src="app.js"></script>
+
+    <!-- Custom Rename Modal (replaces window.prompt which is disabled in Electron) -->
+    <div id="rename-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.6); z-index:1000; align-items:center; justify-content:center;">
+        <div style="background:#1e293b; border:1px solid #334155; border-radius:12px; padding:1.5rem 2rem; width:340px; box-shadow:0 20px 60px rgba(0,0,0,0.5);">
+            <h3 style="margin:0 0 1rem; color:#f1f5f9;">✏️ Rename Shop</h3>
+            <input id="rename-input" type="text" placeholder="Enter shop name..." 
+                style="width:100%; padding:0.6rem 0.8rem; border-radius:8px; border:1px solid #475569; background:#0f172a; color:#f1f5f9; font-size:1rem; box-sizing:border-box; outline:none;">
+            <div style="display:flex; gap:0.75rem; margin-top:1rem; justify-content:flex-end;">
+                <button id="rename-cancel" style="padding:0.5rem 1rem; border-radius:8px; border:1px solid #475569; background:none; color:#94a3b8; cursor:pointer;">Cancel</button>
+                <button id="rename-save" style="padding:0.5rem 1.2rem; border-radius:8px; border:none; background:#6366f1; color:white; cursor:pointer; font-weight:600;">Save</button>
+            </div>
+        </div>
+    </div>
 </body>
 
 </html>
