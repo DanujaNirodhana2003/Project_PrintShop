@@ -21,7 +21,7 @@ function createWindow() {
     win.loadFile('index.html');
 
     // Optionally Open DevTools for debugging
-    win.webContents.openDevTools();
+    // win.webContents.openDevTools();
 }
 
 // This method will be called when Electron has finished

@@ -10,8 +10,20 @@ document.addEventListener('DOMContentLoaded', () => {
         localStorage.setItem('printshop_server_ip', serverIp);
     }
 
-    let API_BASE = `http://${serverIp}:3000/api`;
-    let SOCKET_BASE = `http://${serverIp}:3000`;
+    // Build the correct base URL depending on whether serverIp is a local IP or a cloud tunnel domain
+    // - Local IP (192.168.x.x): http://192.168.1.181:3000
+    // - Cloudflare tunnel (abc.trycloudflare.com): https://abc.trycloudflare.com
+    function buildBaseUrl(ip) {
+        if (ip.includes('.') && !ip.match(/^\d+\.\d+\.\d+\.\d+$/)) {
+            // It's a domain name (not a raw IP), use https:// with no port
+            return `https://${ip}`;
+        }
+        // It's a local IP address, use http:// with port 3000
+        return `http://${ip}:3000`;
+    }
+
+    let SOCKET_BASE = buildBaseUrl(serverIp);
+    let API_BASE = `${SOCKET_BASE}/api`;
     const SHOP_ID = 'SHOP_123';
 
     // UI Elements
@@ -30,38 +42,68 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Setup Server Change Button
     document.getElementById('change-server-btn').addEventListener('click', () => {
-        const newIp = prompt('Enter the IP address of the Backend Server (e.g. 192.168.1.181 or localhost):', serverIp);
+        const newIp = prompt('Enter the IP address OR Cloudflare domain:\n- Local Wi-Fi: 192.168.1.181\n- Cloudflare: abc.trycloudflare.com', serverIp);
         if (newIp && newIp !== serverIp) {
             localStorage.setItem('printshop_server_ip', newIp);
             window.location.reload();
         }
     });
 
-    // Generate QR Code targeting the configured IP
-    // Note: If serverIp is 'localhost', this QR won't work for mobile phones. 
-    // Usually, the clerk would want to change the server IP to the network IP (192.168.x.x) if using mobile.
-    const uploadUrl = `http://${serverIp}:3000/?shop=${SHOP_ID}`;
-    qrUrlDisplay.textContent = uploadUrl;
+    // --- QR Code Generation ---
+    // qrContainer is the div that holds the QR code image
+    const qrContainer = document.getElementById('qr-code');
 
-    // The cdnjs library creates an image/canvas inside the container element.
-    // It uses 'new QRCode(container, url)'
-    new QRCode(document.getElementById("qr-code"), {
-        text: uploadUrl,
-        width: 180,
-        height: 180,
-        colorDark: "#000000",
-        colorLight: "#ffffff",
-        correctLevel: QRCode.CorrectLevel.H
-    });
+    function generateQR(url) {
+        // Clear old QR code before generating a new one
+        qrContainer.innerHTML = '';
+        qrUrlDisplay.textContent = url;
+        new QRCode(qrContainer, {
+            text: url,
+            width: 180,
+            height: 180,
+            colorDark: "#000000",
+            colorLight: "#ffffff",
+            correctLevel: QRCode.CorrectLevel.H
+        });
+    }
+
+    // Initially generate QR with the local IP (Wi-Fi fallback)
+    const localUploadUrl = `${buildBaseUrl(serverIp)}/?shop=${SHOP_ID}`;
+    generateQR(localUploadUrl);
+
+    // Poll backend for Cloudflare tunnel URL (it may take a few seconds to start)
+    async function checkTunnelUrl() {
+        try {
+            const res = await fetch(`http://localhost:3000/api/tunnel-url`);
+            const data = await res.json();
+            if (data.url) {
+                const tunnelUploadUrl = `${data.url}/?shop=${SHOP_ID}`;
+                generateQR(tunnelUploadUrl);
+                console.log('[Tunnel] QR updated to:', tunnelUploadUrl);
+                return; // Stop polling - we have our URL
+            }
+        } catch (e) { /* server not ready yet */ }
+        // Retry every 3 seconds until we get the URL
+        setTimeout(checkTunnelUrl, 3000);
+    }
+    checkTunnelUrl();
 
     // Connect WebSocket
-    const socket = io(SOCKET_BASE);
+    // Force websocket transport only - Cloudflare tunnels block HTTP long-polling
+    const socket = io(SOCKET_BASE, { transports: ['websocket'] });
 
     socket.on("connect", () => {
         statusBadge.textContent = "Connected";
         statusBadge.className = "badge connected";
         socket.emit("join_shop", SHOP_ID);
         fetchJobs();
+    });
+
+    // When the backend detects the Cloudflare tunnel URL, update the QR code immediately
+    socket.on("tunnel_url", ({ url }) => {
+        const tunnelUploadUrl = `${url}/?shop=${SHOP_ID}`;
+        generateQR(tunnelUploadUrl);
+        console.log('[Tunnel] QR updated via socket to:', tunnelUploadUrl);
     });
 
     socket.on("connect_error", () => {

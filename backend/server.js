@@ -11,7 +11,11 @@ const fs = require('fs');
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
-    cors: { origin: '*' }
+    cors: { origin: '*', methods: ['GET', 'POST'] },
+    // Force WebSocket-only transport.
+    // Cloudflare tunnels block HTTP long-polling (used by Socket.io by default),
+    // so we skip polling entirely to ensure Cloudflare connections work.
+    transports: ['websocket']
 });
 
 const PORT = process.env.PORT || 3000;
@@ -23,10 +27,63 @@ if (!fs.existsSync(UPLOADS_DIR)) {
 }
 
 // Middleware
-app.use(cors());
+app.use(cors({
+    origin: '*',
+    methods: ['GET', 'POST', 'PATCH', 'DELETE'],
+    allowedHeaders: ['Content-Type']
+}));
 app.use(express.json());
 app.use(express.static(path.join(__dirname, '../frontend'))); // Serve frontend locally
 app.use('/desktop', express.static(path.join(__dirname, '../desktop'))); // Serve desktop app for testing
+
+// -------------------------------------------------------
+// Auto-start Cloudflare Tunnel and capture its public URL
+// -------------------------------------------------------
+let tunnelUrl = null;
+
+function startCloudflareTunnel() {
+    // Look for cloudflared.exe one folder up (in Project_printout root)
+    const cfPath = path.join(__dirname, '..', 'cloudflared.exe');
+    if (!fs.existsSync(cfPath)) {
+        console.log('[Cloudflare] cloudflared.exe not found. Skipping tunnel.');
+        return;
+    }
+
+    const { spawn } = require('child_process');
+    const cf = spawn(cfPath, ['tunnel', '--url', 'http://localhost:3000'], {
+        stdio: ['ignore', 'pipe', 'pipe']
+    });
+
+    // Cloudflare prints the public URL to stderr
+    const parseUrl = (data) => {
+        const text = data.toString();
+        const match = text.match(/https:\/\/[a-z0-9\-]+\.trycloudflare\.com/);
+        if (match && !tunnelUrl) {
+            tunnelUrl = match[0];
+            console.log(`[Cloudflare] Tunnel ready: ${tunnelUrl}`);
+            // Broadcast the tunnel URL to all connected desktop dashboards
+            io.emit('tunnel_url', { url: tunnelUrl });
+        }
+    };
+
+    cf.stdout.on('data', parseUrl);
+    cf.stderr.on('data', parseUrl);
+
+    cf.on('close', (code) => {
+        console.log(`[Cloudflare] Tunnel exited with code ${code}. Restarting in 5s...`);
+        tunnelUrl = null;
+        setTimeout(startCloudflareTunnel, 5000);
+    });
+}
+
+// Start the tunnel when the server starts
+startCloudflareTunnel();
+
+// API endpoint for dashboard to fetch the tunnel URL
+app.get('/api/tunnel-url', (req, res) => {
+    res.json({ url: tunnelUrl });
+});
+
 
 // Database setup
 const db = new sqlite3.Database('./printshop.db', (err) => {
