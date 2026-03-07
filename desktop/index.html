@@ -13,76 +13,82 @@
 
 <body>
     <div class="app-container">
+        <!-- Draggable Header for Custom Title Bar (hidden by default titleBarStyle) -->
+        <header class="app-header">
+            <span style="font-size: 0.8rem; font-weight: 600; color: var(--text-muted); opacity: 0.8; -webkit-app-region: no-drag;">Print Direct Dashboard</span>
+        </header>
 
-        <!-- ===== LEFT SIDEBAR ===== -->
-        <aside class="sidebar left-sidebar" id="left-sidebar">
-            <div class="logo">
-                <span class="icon">🖨️</span>
-                <h2 id="shop-name-display">Print Direct</h2>
-                <span class="badge" id="connection-status">Connecting...</span>
-            </div>
-
-            <div class="qr-section">
-                <p>Customer Scan QR</p>
-                <div class="qr-container">
-                    <div id="qr-code"></div>
+        <div class="main-layout">
+            <!-- ===== LEFT SIDEBAR ===== -->
+            <aside class="sidebar left-sidebar" id="left-sidebar">
+                <div class="logo">
+                    <span class="icon">🖨️</span>
+                    <h2 id="shop-name-display">Print Direct</h2>
+                    <span class="badge" id="connection-status">Connecting...</span>
                 </div>
-                <p class="qr-url" id="qr-url-display">Waiting for tunnel...</p>
-                <div style="display:flex; gap:0.5rem; margin-top:0.6rem;">
-                    <button id="download-qr-btn" class="btn btn-outline" style="flex:1; font-size:0.72rem; padding:0.35rem 0.4rem;">⬇ Download QR</button>
-                    <button id="copy-url-btn" class="btn btn-outline" style="flex:1; font-size:0.72rem; padding:0.35rem 0.4rem;">📋 Copy URL</button>
-                </div>
-            </div>
 
-            <div class="stats">
-                <div class="stat-card">
-                    <h4 id="stat-total">0</h4>
-                    <p>Total Jobs</p>
+                <div class="qr-section">
+                    <p>Customer Scan QR</p>
+                    <div class="qr-container">
+                        <div id="qr-code"></div>
+                    </div>
+                    <p class="qr-url" id="qr-url-display">Waiting for tunnel...</p>
+                    <div style="display:flex; gap:0.5rem; margin-top:0.6rem;">
+                        <button id="download-qr-btn" class="btn btn-outline" style="flex:1; font-size:0.72rem; padding:0.35rem 0.4rem;">⬇ Download QR</button>
+                        <button id="copy-url-btn" class="btn btn-outline" style="flex:1; font-size:0.72rem; padding:0.35rem 0.4rem;">📋 Copy URL</button>
+                    </div>
                 </div>
-                <div class="stat-card warning">
-                    <h4 id="stat-waiting">0</h4>
-                    <p>Waiting</p>
+
+                <div class="stats">
+                    <div class="stat-card">
+                        <h4 id="stat-total">0</h4>
+                        <p>Total Jobs</p>
+                    </div>
+                    <div class="stat-card warning">
+                        <h4 id="stat-waiting">0</h4>
+                        <p>Waiting</p>
+                    </div>
                 </div>
-            </div>
-        </aside>
+            </aside>
 
-        <!-- Left Resize Handle -->
-        <div class="resizer" id="resizer-left"></div>
+            <!-- Left Resize Handle -->
+            <div class="resizer" id="resizer-left"></div>
 
-        <!-- ===== MAIN CONTENT ===== -->
-        <main class="content">
-            <header class="topbar">
-                <h1>Incoming Jobs Pipeline</h1>
-                <div class="actions">
-                    <button class="btn btn-outline" onclick="window.location.reload()">Refresh Data</button>
-                    <button class="btn-icon" id="settings-btn" title="Settings">⚙️</button>
+            <!-- ===== MAIN CONTENT ===== -->
+            <main class="content">
+                <header class="topbar">
+                    <h1>Incoming Jobs Pipeline</h1>
+                    <div class="actions">
+                        <button class="btn btn-outline" onclick="window.location.reload()">Refresh Data</button>
+                        <button class="btn-icon" id="settings-btn" title="Settings">⚙️</button>
+                    </div>
+                </header>
+
+                <div class="jobs-grid" id="jobs-container">
+                    <div class="empty-state" id="empty-state">
+                        <span class="empty-icon">📂</span>
+                        <h3>No jobs yet</h3>
+                        <p>When a customer uploads a file, it will appear here instantly.</p>
+                    </div>
                 </div>
-            </header>
+            </main>
 
-            <div class="jobs-grid" id="jobs-container">
-                <div class="empty-state" id="empty-state">
-                    <span class="empty-icon">📂</span>
-                    <h3>No jobs yet</h3>
-                    <p>When a customer uploads a file, it will appear here instantly.</p>
+            <!-- Right Resize Handle -->
+            <div class="resizer" id="resizer-right"></div>
+
+            <!-- ===== RIGHT SIDEBAR (Connected Clients) ===== -->
+            <aside class="sidebar right-sidebar" id="right-sidebar">
+                <div class="sidebar-header">
+                    <h2>Connected Customers</h2>
+                    <span class="badge connected" id="stat-clients">0 Active</span>
                 </div>
-            </div>
-        </main>
-
-        <!-- Right Resize Handle -->
-        <div class="resizer" id="resizer-right"></div>
-
-        <!-- ===== RIGHT SIDEBAR (Connected Clients) ===== -->
-        <aside class="sidebar right-sidebar" id="right-sidebar">
-            <div class="sidebar-header">
-                <h2>Connected Customers</h2>
-                <span class="badge connected" id="stat-clients">0 Active</span>
-            </div>
-            <div class="clients-list" id="clients-container">
-                <div class="empty-clients" id="empty-clients">
-                    <p>Waiting for customers to scan QR...</p>
+                <div class="clients-list" id="clients-container">
+                    <div class="empty-clients" id="empty-clients">
+                        <p>Waiting for customers to scan QR...</p>
+                    </div>
                 </div>
-            </div>
-        </aside>
+            </aside>
+        </div>
     </div>
 
     <!-- ===== SETTINGS PANEL ===== -->
