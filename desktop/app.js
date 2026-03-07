@@ -1,291 +1,360 @@
 document.addEventListener('DOMContentLoaded', () => {
-    // Auto-detect the local IP address for the backend server
-    // First check localStorage in case the user manually set it.
-    let serverIp = localStorage.getItem('printshop_server_ip');
-
-    // If not set, we'll try to find the actual local network IP (e.g., 192.168.1.x)
-    // We do this by checking if the user explicitly changed it. If not, we set a default.
-    if (!serverIp || serverIp === 'localhost') {
-        serverIp = '192.168.1.181'; // This is your current Wi-Fi IP. We'll set it as default so the phone works!
-        localStorage.setItem('printshop_server_ip', serverIp);
-    }
-
-    // Build the correct base URL depending on whether serverIp is a local IP or a cloud tunnel domain
-    // - Local IP (192.168.x.x): http://192.168.1.181:3000
-    // - Cloudflare tunnel (abc.trycloudflare.com): https://abc.trycloudflare.com
-    function buildBaseUrl(ip) {
-        if (ip.includes('.') && !ip.match(/^\d+\.\d+\.\d+\.\d+$/)) {
-            // It's a domain name (not a raw IP), use https:// with no port
-            return `https://${ip}`;
-        }
-        // It's a local IP address, use http:// with port 3000
-        return `http://${ip}:3000`;
-    }
-
-    let SOCKET_BASE = buildBaseUrl(serverIp);
-    let API_BASE = `${SOCKET_BASE}/api`;
+    // =============================================
+    // CONFIGURATION
+    // =============================================
+    // Dashboard always connects to localhost (Electron + backend run on same machine)
+    const BACKEND_URL = 'http://localhost:3000';
+    const API_BASE = `${BACKEND_URL}/api`;
+    const SOCKET_BASE = BACKEND_URL;
     const SHOP_ID = 'SHOP_123';
 
-    // UI Elements
-    const statusBadge = document.getElementById('connection-status');
-    const jobsContainer = document.getElementById('jobs-container');
-    const template = document.getElementById('job-card-template');
-    const emptyState = document.getElementById('empty-state');
-    const statTotal = document.getElementById('stat-total');
-    const statWaiting = document.getElementById('stat-waiting');
-    const statClients = document.getElementById('stat-clients'); // New Element
-    const qrCanvas = document.getElementById('qr-code');
-    const qrUrlDisplay = document.getElementById('qr-url-display');
+    // =============================================
+    // UI ELEMENT REFERENCES
+    // =============================================
+    const statusBadge    = document.getElementById('connection-status');
+    const jobsContainer  = document.getElementById('jobs-container');
+    const template       = document.getElementById('job-card-template');
+    const emptyState     = document.getElementById('empty-state');
+    const statTotal      = document.getElementById('stat-total');
+    const statWaiting    = document.getElementById('stat-waiting');
+    const statClients    = document.getElementById('stat-clients');
+    const qrContainer    = document.getElementById('qr-code');
+    const qrUrlDisplay   = document.getElementById('qr-url-display');
 
     // State
     let jobs = [];
 
-    // Setup Server Change Button
-    document.getElementById('change-server-btn').addEventListener('click', () => {
-        const newIp = prompt('Enter the IP address OR Cloudflare domain:\n- Local Wi-Fi: 192.168.1.181\n- Cloudflare: abc.trycloudflare.com', serverIp);
-        if (newIp && newIp !== serverIp) {
-            localStorage.setItem('printshop_server_ip', newIp);
-            window.location.reload();
-        }
+    // =============================================
+    // THEME SYSTEM
+    // =============================================
+    const isLight = localStorage.getItem('printshop_theme') === 'light';
+    if (isLight) document.body.classList.add('light-theme');
+
+    const themeToggle = document.getElementById('theme-toggle');
+    themeToggle.checked = isLight;
+    themeToggle.addEventListener('change', () => {
+        const light = themeToggle.checked;
+        document.body.classList.toggle('light-theme', light);
+        localStorage.setItem('printshop_theme', light ? 'light' : 'dark');
     });
 
-    // --- Shop Name Customization ---
+    // =============================================
+    // SHOP NAME
+    // =============================================
     const shopNameDisplay = document.getElementById('shop-name-display');
-    const shopNameLabel = document.getElementById('sidebar-shop-id');
-    let savedShopName = localStorage.getItem('printshop_name') || 'My Print Shop';
-    shopNameDisplay.textContent = savedShopName;
-    shopNameLabel.textContent = savedShopName;
+    const shopNameLabel   = document.getElementById('sidebar-shop-id');
 
+    function applyShopName(name) {
+        shopNameDisplay.textContent = name;
+        shopNameLabel.textContent = name;
+        document.getElementById('settings-shop-name').value = name;
+    }
+
+    const savedName = localStorage.getItem('printshop_name') || 'My Print Shop';
+    applyShopName(savedName);
+
+    // Pencil icon opens rename modal
     document.getElementById('edit-name-btn').addEventListener('click', () => {
+        openRenameModal();
+    });
+
+    // =============================================
+    // RENAME MODAL
+    // =============================================
+    function openRenameModal() {
         const modal = document.getElementById('rename-modal');
         const input = document.getElementById('rename-input');
         input.value = shopNameDisplay.textContent;
-        modal.style.display = 'flex';
-        // Small delay so Electron renders the modal before focusing
-        setTimeout(() => {
-            input.focus();
-            input.select();
-        }, 80);
-    });
+        modal.classList.add('open');
+        setTimeout(() => { input.focus(); input.select(); }, 80);
+    }
 
     function saveRename() {
-        const input = document.getElementById('rename-input');
-        const newName = input.value.trim();
+        const newName = document.getElementById('rename-input').value.trim();
         if (newName) {
             localStorage.setItem('printshop_name', newName);
-            shopNameDisplay.textContent = newName;
-            shopNameLabel.textContent = newName;
+            applyShopName(newName);
         }
-        document.getElementById('rename-modal').style.display = 'none';
+        document.getElementById('rename-modal').classList.remove('open');
     }
 
     document.getElementById('rename-save').addEventListener('click', saveRename);
     document.getElementById('rename-cancel').addEventListener('click', () => {
-        document.getElementById('rename-modal').style.display = 'none';
+        document.getElementById('rename-modal').classList.remove('open');
     });
     document.getElementById('rename-input').addEventListener('keydown', (e) => {
         if (e.key === 'Enter') saveRename();
-        if (e.key === 'Escape') document.getElementById('rename-modal').style.display = 'none';
+        if (e.key === 'Escape') document.getElementById('rename-modal').classList.remove('open');
     });
 
-    // --- Download QR Code ---
-    document.getElementById('download-qr-btn').addEventListener('click', () => {
-        const qrImg = document.querySelector('#qr-code img');
-        const qrCvs = document.querySelector('#qr-code canvas');
-        if (qrImg) {
-            const a = document.createElement('a');
-            a.href = qrImg.src;
-            a.download = 'printshop-qr.png';
-            a.click();
-        } else if (qrCvs) {
-            const a = document.createElement('a');
-            a.href = qrCvs.toDataURL('image/png');
-            a.download = 'printshop-qr.png';
-            a.click();
-        } else {
-            alert('QR code not ready yet. Please wait a moment and try again.');
+    // =============================================
+    // SETTINGS PANEL
+    // =============================================
+    const settingsPanel   = document.getElementById('settings-panel');
+    const settingsOverlay = document.getElementById('settings-overlay');
+
+    function openSettings() {
+        settingsPanel.classList.add('open');
+        settingsOverlay.classList.add('open');
+        document.getElementById('settings-shop-name').value = shopNameDisplay.textContent;
+        const ip = localStorage.getItem('printshop_server_ip') || '';
+        document.getElementById('settings-server-ip').value = ip === '192.168.1.181' ? '' : ip;
+    }
+
+    function closeSettings() {
+        settingsPanel.classList.remove('open');
+        settingsOverlay.classList.remove('open');
+    }
+
+    document.getElementById('settings-btn').addEventListener('click', openSettings);
+    document.getElementById('settings-close').addEventListener('click', closeSettings);
+    settingsOverlay.addEventListener('click', closeSettings);
+
+    // Settings: Save shop name
+    document.getElementById('settings-save-name').addEventListener('click', () => {
+        const newName = document.getElementById('settings-shop-name').value.trim();
+        if (newName) {
+            localStorage.setItem('printshop_name', newName);
+            applyShopName(newName);
         }
     });
 
-    // --- Copy URL to Clipboard ---
-    document.getElementById('copy-url-btn').addEventListener('click', () => {
-        const url = document.getElementById('qr-url-display').textContent;
-        navigator.clipboard.writeText(url).then(() => {
-            const btn = document.getElementById('copy-url-btn');
-            const original = btn.textContent;
-            btn.textContent = '✅ Copied!';
-            setTimeout(() => { btn.textContent = original; }, 2000);
-        }).catch(() => {
-            prompt('Copy this URL:', url);
-        });
+    // Settings: Save server IP
+    document.getElementById('settings-save-ip').addEventListener('click', () => {
+        const ip = document.getElementById('settings-server-ip').value.trim();
+        if (ip) {
+            localStorage.setItem('printshop_server_ip', ip);
+        } else {
+            localStorage.removeItem('printshop_server_ip');
+        }
+        window.location.reload();
     });
 
-    // --- QR Code Generation ---
+    // Settings: New tunnel
+    document.getElementById('settings-new-tunnel').addEventListener('click', async () => {
+        const btn = document.getElementById('settings-new-tunnel');
+        btn.textContent = '⏳ Generating...';
+        btn.disabled = true;
+        try {
+            await fetch(`${BACKEND_URL}/api/restart-tunnel`, { method: 'POST' });
+        } catch (e) { }
+        setTimeout(() => {
+            btn.textContent = '🔄 Generate New Tunnel URL';
+            btn.disabled = false;
+        }, 15000);
+    });
 
-    // qrContainer is the div that holds the QR code image
-    const qrContainer = document.getElementById('qr-code');
+    // =============================================
+    // NEW TUNNEL BUTTON (topbar)
+    // =============================================
+    document.getElementById('refresh-btn').addEventListener('click', async () => {
+        const btn = document.getElementById('refresh-btn');
+        btn.disabled = true;
+        btn.textContent = '⏳ New tunnel...';
+        qrContainer.innerHTML = '<p style="color:var(--text-muted);font-size:0.8rem;text-align:center;padding:1rem;">Generating new link...</p>';
+        qrUrlDisplay.textContent = 'Waiting for tunnel...';
+        try {
+            await fetch(`${BACKEND_URL}/api/restart-tunnel`, { method: 'POST' });
+        } catch (e) { }
+        setTimeout(() => { btn.disabled = false; btn.textContent = '🔄 New Tunnel'; }, 15000);
+    });
 
+    // =============================================
+    // QR CODE
+    // =============================================
     function generateQR(url) {
-        // Clear old QR code before generating a new one
         qrContainer.innerHTML = '';
         qrUrlDisplay.textContent = url;
         new QRCode(qrContainer, {
             text: url,
-            width: 180,
-            height: 180,
-            colorDark: "#000000",
-            colorLight: "#ffffff",
+            width: 170,
+            height: 170,
+            colorDark: '#000000',
+            colorLight: '#ffffff',
             correctLevel: QRCode.CorrectLevel.H
         });
     }
 
-    // Initially generate QR with the local IP (Wi-Fi fallback)
-    const localUploadUrl = `${buildBaseUrl(serverIp)}/?shop=${SHOP_ID}`;
-    generateQR(localUploadUrl);
+    // Show initial QR with localhost as placeholder until tunnel connects
+    generateQR(`http://192.168.1.181:3000/?shop=${SHOP_ID}`);
 
-    // Poll backend for Cloudflare tunnel URL (it may take a few seconds to start)
     async function checkTunnelUrl() {
         try {
-            const res = await fetch(`http://localhost:3000/api/tunnel-url`);
+            const res = await fetch(`${BACKEND_URL}/api/tunnel-url`);
             const data = await res.json();
             if (data.url) {
-                const tunnelUploadUrl = `${data.url}/?shop=${SHOP_ID}`;
-                generateQR(tunnelUploadUrl);
-                console.log('[Tunnel] QR updated to:', tunnelUploadUrl);
-                return; // Stop polling - we have our URL
+                generateQR(`${data.url}/?shop=${SHOP_ID}`);
+                return;
             }
-        } catch (e) { /* server not ready yet */ }
-        // Retry every 3 seconds until we get the URL
+        } catch (e) { }
         setTimeout(checkTunnelUrl, 3000);
     }
     checkTunnelUrl();
 
-    // Connect WebSocket
-    // Force websocket transport only - Cloudflare tunnels block HTTP long-polling
+    // Download QR
+    document.getElementById('download-qr-btn').addEventListener('click', () => {
+        const qrImg = document.querySelector('#qr-code img');
+        const qrCvs = document.querySelector('#qr-code canvas');
+        const a = document.createElement('a');
+        if (qrImg) { a.href = qrImg.src; }
+        else if (qrCvs) { a.href = qrCvs.toDataURL('image/png'); }
+        else { alert('QR code not ready yet.'); return; }
+        a.download = 'printshop-qr.png';
+        a.click();
+    });
+
+    // Copy URL
+    document.getElementById('copy-url-btn').addEventListener('click', () => {
+        const url = qrUrlDisplay.textContent;
+        navigator.clipboard.writeText(url).then(() => {
+            const btn = document.getElementById('copy-url-btn');
+            const orig = btn.textContent;
+            btn.textContent = '✅ Copied!';
+            setTimeout(() => { btn.textContent = orig; }, 2000);
+        }).catch(() => { prompt('Copy this URL:', url); });
+    });
+
+    // =============================================
+    // DRAG-TO-RESIZE COLUMNS
+    // =============================================
+    function makeResizable(resizerId, targetId, side) {
+        const resizer = document.getElementById(resizerId);
+        const target  = document.getElementById(targetId);
+        if (!resizer || !target) return;
+
+        let startX, startWidth;
+
+        resizer.addEventListener('mousedown', (e) => {
+            startX = e.clientX;
+            startWidth = target.offsetWidth;
+            resizer.classList.add('dragging');
+            document.body.style.userSelect = 'none';
+            document.body.style.cursor = 'col-resize';
+
+            function onMouseMove(e) {
+                const dx = e.clientX - startX;
+                const newWidth = side === 'left'
+                    ? Math.max(200, Math.min(420, startWidth + dx))
+                    : Math.max(200, Math.min(400, startWidth - dx));
+                target.style.width = newWidth + 'px';
+            }
+
+            function onMouseUp() {
+                resizer.classList.remove('dragging');
+                document.body.style.userSelect = '';
+                document.body.style.cursor = '';
+                document.removeEventListener('mousemove', onMouseMove);
+                document.removeEventListener('mouseup', onMouseUp);
+            }
+
+            document.addEventListener('mousemove', onMouseMove);
+            document.addEventListener('mouseup', onMouseUp);
+        });
+    }
+
+    makeResizable('resizer-left', 'left-sidebar', 'left');
+    makeResizable('resizer-right', 'right-sidebar', 'right');
+
+    // =============================================
+    // WEBSOCKET
+    // =============================================
     const socket = io(SOCKET_BASE, { transports: ['websocket'] });
 
-    socket.on("connect", () => {
-        statusBadge.textContent = "Connected";
-        statusBadge.className = "badge connected";
-        socket.emit("join_shop", SHOP_ID);
+    socket.on('connect', () => {
+        statusBadge.textContent = 'Connected';
+        statusBadge.className = 'badge connected';
+        socket.emit('join_shop', SHOP_ID);
         fetchJobs();
     });
 
-    // When the backend detects the Cloudflare tunnel URL, update the QR code immediately
-    socket.on("tunnel_url", ({ url }) => {
-        const tunnelUploadUrl = `${url}/?shop=${SHOP_ID}`;
-        generateQR(tunnelUploadUrl);
-        console.log('[Tunnel] QR updated via socket to:', tunnelUploadUrl);
+    socket.on('tunnel_url', ({ url }) => {
+        generateQR(`${url}/?shop=${SHOP_ID}`);
     });
 
-    socket.on("connect_error", () => {
-        statusBadge.textContent = "Disconnected";
-        statusBadge.className = "badge disconnected";
+    socket.on('connect_error', () => {
+        statusBadge.textContent = 'Disconnected';
+        statusBadge.className = 'badge disconnected';
     });
 
-    socket.on("job_deleted", ({ id }) => {
-        jobs = jobs.filter(j => j.id !== id);
-        renderJobs();
+    socket.on('disconnect', () => {
+        statusBadge.textContent = 'Disconnected';
+        statusBadge.className = 'badge disconnected';
     });
 
-    socket.on("disconnect", () => {
-        statusBadge.textContent = "Disconnected";
-        statusBadge.className = "badge disconnected";
-    });
-
-    // Handle Real-time Events
-    socket.on("new_upload", (fileData) => {
-        // Play notification sound
+    socket.on('new_upload', (fileData) => {
         playNotification();
-
-        // Add to state and re-render
         jobs.unshift(fileData);
         renderJobs();
     });
 
-    socket.on("status_updated", ({ id, status }) => {
+    socket.on('status_updated', ({ id, status }) => {
         const job = jobs.find(j => j.id === id);
-        if (job) {
-            job.status = status;
-            renderJobs();
-        }
+        if (job) { job.status = status; renderJobs(); }
     });
 
+    socket.on('job_deleted', ({ id }) => {
+        jobs = jobs.filter(j => j.id !== id);
+        renderJobs();
+    });
 
     const clientsContainer = document.getElementById('clients-container');
-    const emptyClients = document.getElementById('empty-clients');
-    const clientTemplate = document.getElementById('client-item-template');
+    const emptyClients     = document.getElementById('empty-clients');
+    const clientTemplate   = document.getElementById('client-item-template');
 
     socket.on('active_clients_list', (sessions) => {
-        // sessions is an array of session IDs (some could be undefined if it's the desktop client itself)
-        // Filter out any undefined or null session IDs
-        const validSessions = sessions.filter(s => s);
-
-        statClients.textContent = `${validSessions.length} Active`;
-
-        if (clientsContainer) {
-            clientsContainer.innerHTML = '';
-            if (validSessions.length === 0) {
-                clientsContainer.appendChild(emptyClients);
-                emptyClients.style.display = 'block';
-            } else {
-                emptyClients.style.display = 'none';
-                validSessions.forEach(session => {
-                    const clone = clientTemplate.content.cloneNode(true);
-                    const shortSession = session.split('-')[0].toUpperCase();
-                    clone.querySelector('.client-id').textContent = shortSession;
-                    clientsContainer.appendChild(clone);
-                });
-            }
+        const valid = sessions.filter(s => s);
+        statClients.textContent = `${valid.length} Active`;
+        clientsContainer.innerHTML = '';
+        if (valid.length === 0) {
+            clientsContainer.appendChild(emptyClients);
+            emptyClients.style.display = 'block';
+        } else {
+            emptyClients.style.display = 'none';
+            valid.forEach(session => {
+                const clone = clientTemplate.content.cloneNode(true);
+                clone.querySelector('.client-id').textContent = session.split('-')[0].toUpperCase();
+                clientsContainer.appendChild(clone);
+            });
         }
     });
 
+    // =============================================
+    // DATA & RENDERING
+    // =============================================
     async function fetchJobs() {
         try {
             const res = await fetch(`${API_BASE}/shop/${SHOP_ID}/uploads`);
-            if (!res.ok) throw new Error('Network response was not ok');
             jobs = await res.json();
             renderJobs();
-        } catch (error) {
-            console.error("Failed to fetch initial uploads:", error);
-            // If failed to fetch, and we are using localhost, perhaps we should prompt the user
-            if (jobs.length === 0) {
-                // Silently fail, just show empty state
-            }
+        } catch (e) {
+            console.error('Failed to fetch jobs:', e);
         }
     }
 
-    async function updateJobStatus(uploadId, newStatus) {
+    async function updateJobStatus(id, status) {
         try {
-            await fetch(`${API_BASE}/upload/${uploadId}/status`, {
+            await fetch(`${API_BASE}/upload/${id}/status`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ status: newStatus })
+                body: JSON.stringify({ status })
             });
-            // State will be updated by socket event broadcasted back to us
-        } catch (error) {
-            console.error("Failed to update status:", error);
-            alert("Failed to update status on server.");
+        } catch (e) {
+            alert('Failed to update status.');
         }
     }
 
     async function deleteJob(id) {
-        if (!confirm('Are you sure you want to delete this job and its file permanently?')) return;
-
+        if (!confirm('Delete this job and its PDF permanently?')) return;
         try {
-            const res = await fetch(`${API_BASE}/upload/${id}`, {
-                method: 'DELETE'
-            });
-            if (!res.ok) throw new Error('Failed to delete job');
-        } catch (err) {
-            console.error(err);
-            alert("Failed to delete job on server.");
+            const res = await fetch(`${API_BASE}/upload/${id}`, { method: 'DELETE' });
+            if (!res.ok) throw new Error();
+        } catch {
+            alert('Failed to delete job.');
         }
     }
 
     function renderJobs() {
-        // Update stats
-        statTotal.textContent = jobs.length;
+        statTotal.textContent   = jobs.length;
         statWaiting.textContent = jobs.filter(j => j.status === 'Waiting').length;
 
         jobsContainer.innerHTML = '';
@@ -298,67 +367,49 @@ document.addEventListener('DOMContentLoaded', () => {
 
         jobs.forEach(job => {
             const clone = template.content.cloneNode(true);
-            const card = clone.querySelector('.job-card');
+            const card  = clone.querySelector('.job-card');
 
-            card.dataset.id = job.id;
+            card.dataset.id     = job.id;
             card.dataset.status = job.status;
 
-            // Session ID format
             const shortSession = job.session_id ? job.session_id.split('-')[0].toUpperCase() : 'N/A';
             clone.querySelector('.session-id').textContent = shortSession;
 
-            // Time format
-            const timeObj = new Date(job.uploaded_at);
-            clone.querySelector('.time').textContent = timeObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            const t = new Date(job.uploaded_at);
+            clone.querySelector('.time').textContent = t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-            // File
             clone.querySelector('.file-name').textContent = job.file_name;
             clone.querySelector('.file-name').title = job.file_name;
-
-            // Status
             clone.querySelector('.status-badge').textContent = job.status;
 
-            // Open PDF Button
-            const openBtn = clone.querySelector('.btn-open-pdf');
-            openBtn.addEventListener('click', () => {
+            clone.querySelector('.btn-open-pdf').addEventListener('click', () => {
                 window.open(`${API_BASE}/upload/${job.id}/download`, '_blank');
             });
 
-            // Delete Button
-            const deleteBtn = clone.querySelector('.btn-delete');
-            deleteBtn.addEventListener('click', () => {
+            clone.querySelector('.btn-delete').addEventListener('click', () => {
                 deleteJob(job.id);
             });
 
-            // Select dropdown
             const select = clone.querySelector('.status-select');
             select.value = job.status;
-            select.addEventListener('change', (e) => {
-                updateJobStatus(job.id, e.target.value);
-            });
+            select.addEventListener('change', (e) => updateJobStatus(job.id, e.target.value));
 
             jobsContainer.appendChild(clone);
         });
     }
 
     function playNotification() {
-        // A simple beep using Web Audio API
         try {
             const ctx = new (window.AudioContext || window.webkitAudioContext)();
             const osc = ctx.createOscillator();
-            const gainNode = ctx.createGain();
-
-            osc.connect(gainNode);
-            gainNode.connect(ctx.destination);
-
+            const gain = ctx.createGain();
+            osc.connect(gain);
+            gain.connect(ctx.destination);
             osc.type = 'sine';
-            osc.frequency.setValueAtTime(880, ctx.currentTime); // A5
-            gainNode.gain.setValueAtTime(0.1, ctx.currentTime);
-
+            osc.frequency.setValueAtTime(880, ctx.currentTime);
+            gain.gain.setValueAtTime(0.1, ctx.currentTime);
             osc.start();
             osc.stop(ctx.currentTime + 0.1);
-        } catch (e) {
-            console.log("Audio not supported");
-        }
+        } catch (e) { }
     }
 });
