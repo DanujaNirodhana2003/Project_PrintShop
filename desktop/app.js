@@ -42,21 +42,14 @@ document.addEventListener('DOMContentLoaded', () => {
     // SHOP NAME
     // =============================================
     const shopNameDisplay = document.getElementById('shop-name-display');
-    const shopNameLabel   = document.getElementById('sidebar-shop-id');
 
     function applyShopName(name) {
         shopNameDisplay.textContent = name;
-        shopNameLabel.textContent = name;
         document.getElementById('settings-shop-name').value = name;
     }
 
     const savedName = localStorage.getItem('printshop_name') || 'My Print Shop';
     applyShopName(savedName);
-
-    // Pencil icon opens rename modal
-    document.getElementById('edit-name-btn').addEventListener('click', () => {
-        openRenameModal();
-    });
 
     // =============================================
     // RENAME MODAL
@@ -145,38 +138,40 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // =============================================
-    // NEW TUNNEL BUTTON (topbar)
+    // QR CODE — Dynamic Resizing
     // =============================================
-    document.getElementById('refresh-btn').addEventListener('click', async () => {
-        const btn = document.getElementById('refresh-btn');
-        btn.disabled = true;
-        btn.textContent = '⏳ New tunnel...';
-        qrContainer.innerHTML = '<p style="color:var(--text-muted);font-size:0.8rem;text-align:center;padding:1rem;">Generating new link...</p>';
-        qrUrlDisplay.textContent = 'Waiting for tunnel...';
-        try {
-            await fetch(`${BACKEND_URL}/api/restart-tunnel`, { method: 'POST' });
-        } catch (e) { }
-        setTimeout(() => { btn.disabled = false; btn.textContent = '🔄 New Tunnel'; }, 15000);
-    });
+    let lastQrUrl = `http://192.168.1.181:3000/?shop=${SHOP_ID}`;
+    const leftSidebar = document.getElementById('left-sidebar');
 
-    // =============================================
-    // QR CODE
-    // =============================================
+    function getQrSize() {
+        // QR size = sidebar width minus padding (40px each side) with min/max clamps
+        const w = leftSidebar.offsetWidth - 60;
+        return Math.max(120, Math.min(320, w));
+    }
+
     function generateQR(url) {
+        lastQrUrl = url;
+        const size = getQrSize();
         qrContainer.innerHTML = '';
         qrUrlDisplay.textContent = url;
         new QRCode(qrContainer, {
             text: url,
-            width: 170,
-            height: 170,
+            width: size,
+            height: size,
             colorDark: '#000000',
             colorLight: '#ffffff',
             correctLevel: QRCode.CorrectLevel.H
         });
     }
 
-    // Show initial QR with localhost as placeholder until tunnel connects
-    generateQR(`http://192.168.1.181:3000/?shop=${SHOP_ID}`);
+    // Regenerate QR when sidebar is resized
+    const qrResizeObserver = new ResizeObserver(() => {
+        if (lastQrUrl) generateQR(lastQrUrl);
+    });
+    qrResizeObserver.observe(leftSidebar);
+
+    // Initial QR
+    generateQR(lastQrUrl);
 
     async function checkTunnelUrl() {
         try {
