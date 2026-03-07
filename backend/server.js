@@ -40,48 +40,66 @@ app.use('/desktop', express.static(path.join(__dirname, '../desktop'))); // Serv
 // Auto-start Cloudflare Tunnel and capture its public URL
 // -------------------------------------------------------
 let tunnelUrl = null;
+let cfProcess = null; // Keep a reference so we can kill and restart on demand
 
-function startCloudflareTunnel() {
-    // Look for cloudflared.exe one folder up (in Project_printout root)
+function startCloudflareTunnel(isManualRestart = false) {
     const cfPath = path.join(__dirname, '..', 'cloudflared.exe');
     if (!fs.existsSync(cfPath)) {
         console.log('[Cloudflare] cloudflared.exe not found. Skipping tunnel.');
         return;
     }
 
+    // Kill existing process if running
+    if (cfProcess) {
+        cfProcess.removeAllListeners();
+        cfProcess.kill('SIGKILL');
+        cfProcess = null;
+    }
+
+    tunnelUrl = null;
+    console.log('[Cloudflare] Starting new tunnel...');
+
     const { spawn } = require('child_process');
-    const cf = spawn(cfPath, ['tunnel', '--url', 'http://localhost:3000'], {
+    cfProcess = spawn(cfPath, ['tunnel', '--url', 'http://localhost:3000'], {
         stdio: ['ignore', 'pipe', 'pipe']
     });
 
-    // Cloudflare prints the public URL to stderr
     const parseUrl = (data) => {
         const text = data.toString();
         const match = text.match(/https:\/\/[a-z0-9\-]+\.trycloudflare\.com/);
         if (match && !tunnelUrl) {
             tunnelUrl = match[0];
             console.log(`[Cloudflare] Tunnel ready: ${tunnelUrl}`);
-            // Broadcast the tunnel URL to all connected desktop dashboards
             io.emit('tunnel_url', { url: tunnelUrl });
         }
     };
 
-    cf.stdout.on('data', parseUrl);
-    cf.stderr.on('data', parseUrl);
+    cfProcess.stdout.on('data', parseUrl);
+    cfProcess.stderr.on('data', parseUrl);
 
-    cf.on('close', (code) => {
-        console.log(`[Cloudflare] Tunnel exited with code ${code}. Restarting in 5s...`);
+    cfProcess.on('close', (code) => {
+        cfProcess = null;
         tunnelUrl = null;
-        setTimeout(startCloudflareTunnel, 5000);
+        if (!isManualRestart) {
+            console.log(`[Cloudflare] Tunnel exited (code ${code}). Auto-restarting in 5s...`);
+            setTimeout(() => startCloudflareTunnel(), 5000);
+        }
     });
 }
 
-// Start the tunnel when the server starts
+// Start tunnel on server launch
 startCloudflareTunnel();
 
-// API endpoint for dashboard to fetch the tunnel URL
+// Get current tunnel URL
 app.get('/api/tunnel-url', (req, res) => {
     res.json({ url: tunnelUrl });
+});
+
+// Restart tunnel on demand (called by the dashboard Refresh button)
+app.post('/api/restart-tunnel', (req, res) => {
+    console.log('[Cloudflare] Manual restart requested...');
+    startCloudflareTunnel(true);
+    res.json({ success: true, message: 'Tunnel restarting. New URL will appear in ~10 seconds.' });
 });
 
 

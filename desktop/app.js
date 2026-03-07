@@ -49,6 +49,30 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
+    // --- New Tunnel & Refresh Button ---
+    document.getElementById('refresh-btn').addEventListener('click', async () => {
+        const btn = document.getElementById('refresh-btn');
+        btn.disabled = true;
+        btn.textContent = '⏳ Getting new tunnel...';
+
+        // Clear old QR code and show waiting message
+        const qrContainerEl = document.getElementById('qr-code');
+        if (qrContainerEl) qrContainerEl.innerHTML = '<p style="color:#94a3b8;font-size:0.8rem;text-align:center;padding:1rem;">Generating new link...</p>';
+        document.getElementById('qr-url-display').textContent = 'Waiting for tunnel...';
+
+        try {
+            await fetch('http://localhost:3000/api/restart-tunnel', { method: 'POST' });
+        } catch (e) {
+            console.error('Failed to restart tunnel:', e);
+        }
+
+        // Re-enable button after 15s (the tunnel_url socket event will update the QR automatically)
+        setTimeout(() => {
+            btn.disabled = false;
+            btn.textContent = '🔄 New Tunnel & Refresh';
+        }, 15000);
+    });
+
     // --- QR Code Generation ---
     // qrContainer is the div that holds the QR code image
     const qrContainer = document.getElementById('qr-code');
