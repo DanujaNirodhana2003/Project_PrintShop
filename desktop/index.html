@@ -4,27 +4,22 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Print Shop Dashboard</title>
+    <title>Print Direct — Dashboard</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
-
     <script src="https://cdn.socket.io/4.7.4/socket.io.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 </head>
 
 <body>
     <div class="app-container">
-        <!-- Left Sidebar -->
-        <aside class="sidebar left-sidebar">
+
+        <!-- ===== LEFT SIDEBAR ===== -->
+        <aside class="sidebar left-sidebar" id="left-sidebar">
             <div class="logo">
                 <span class="icon">🖨️</span>
-                <h2>Print Direct</h2>
+                <h2 id="shop-name-display">Print Direct</h2>
                 <span class="badge" id="connection-status">Connecting...</span>
-            </div>
-
-            <div class="shop-info">
-                <p>Shop ID</p>
-                <h3 id="sidebar-shop-id">SHOP_123</h3>
             </div>
 
             <div class="qr-section">
@@ -32,7 +27,11 @@
                 <div class="qr-container">
                     <div id="qr-code"></div>
                 </div>
-                <p class="qr-url" id="qr-url-display">http://localhost:3000/?shop=SHOP_123</p>
+                <p class="qr-url" id="qr-url-display">Waiting for tunnel...</p>
+                <div style="display:flex; gap:0.5rem; margin-top:0.6rem;">
+                    <button id="download-qr-btn" class="btn btn-outline" style="flex:1; font-size:0.72rem; padding:0.35rem 0.4rem;">⬇ Download QR</button>
+                    <button id="copy-url-btn" class="btn btn-outline" style="flex:1; font-size:0.72rem; padding:0.35rem 0.4rem;">📋 Copy URL</button>
+                </div>
             </div>
 
             <div class="stats">
@@ -47,13 +46,16 @@
             </div>
         </aside>
 
-        <!-- Main Content -->
+        <!-- Left Resize Handle -->
+        <div class="resizer" id="resizer-left"></div>
+
+        <!-- ===== MAIN CONTENT ===== -->
         <main class="content">
             <header class="topbar">
                 <h1>Incoming Jobs Pipeline</h1>
                 <div class="actions">
-                    <button class="btn btn-outline" id="refresh-btn">🔄 New Tunnel & Refresh</button>
-                    <button class="btn btn-outline" id="change-server-btn">Change Server IP</button>
+                    <button class="btn btn-outline" onclick="window.location.reload()">Refresh Data</button>
+                    <button class="btn-icon" id="settings-btn" title="Settings">⚙️</button>
                 </div>
             </header>
 
@@ -66,8 +68,11 @@
             </div>
         </main>
 
-        <!-- Right Sidebar (Connected Clients) -->
-        <aside class="sidebar right-sidebar">
+        <!-- Right Resize Handle -->
+        <div class="resizer" id="resizer-right"></div>
+
+        <!-- ===== RIGHT SIDEBAR (Connected Clients) ===== -->
+        <aside class="sidebar right-sidebar" id="right-sidebar">
             <div class="sidebar-header">
                 <h2>Connected Customers</h2>
                 <span class="badge connected" id="stat-clients">0 Active</span>
@@ -80,7 +85,60 @@
         </aside>
     </div>
 
-    <!-- Template for a job card -->
+    <!-- ===== SETTINGS PANEL ===== -->
+    <div class="settings-overlay" id="settings-overlay"></div>
+    <div class="settings-panel" id="settings-panel">
+        <div class="settings-header">
+            <h2>⚙️ Settings</h2>
+            <button class="settings-close" id="settings-close">✕</button>
+        </div>
+        <div class="settings-body">
+
+            <div class="settings-section">
+                <h3>Shop</h3>
+                <label style="font-size:0.85rem;color:var(--text-muted);">Shop Name</label>
+                <input type="text" id="settings-shop-name" class="settings-input" placeholder="My Print Shop">
+                <button class="btn btn-primary" id="settings-save-name" style="margin-top:0.6rem;width:100%;">Save Name</button>
+            </div>
+
+            <div class="settings-section">
+                <h3>Appearance</h3>
+                <div class="settings-row">
+                    <div>
+                        <label>Light Mode</label>
+                        <p>Switch between dark and light theme</p>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="theme-toggle">
+                        <span class="toggle-slider"></span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="settings-section">
+                <h3>Connection</h3>
+                <div class="settings-row">
+                    <div>
+                        <label>Server IP Override</label>
+                        <p>Only needed if backend is on a different machine</p>
+                    </div>
+                </div>
+                <input type="text" id="settings-server-ip" class="settings-input" placeholder="e.g. 192.168.1.181 or leave empty">
+                <button class="btn btn-outline" id="settings-save-ip" style="margin-top:0.6rem;width:100%;">Apply & Reload</button>
+                <button class="btn btn-outline" id="settings-new-tunnel" style="margin-top:0.5rem;width:100%;border-color:var(--status-printing);color:var(--status-printing);">🔄 Generate New Tunnel URL</button>
+            </div>
+
+            <div class="settings-section">
+                <h3>About</h3>
+                <p style="font-size:0.82rem;color:var(--text-muted);line-height:1.6;">
+                    <strong style="color:var(--text-main);">Print Direct</strong> — Real-time PDF upload system.<br>
+                    Customers scan QR → upload → you print.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== TEMPLATES ===== -->
     <template id="job-card-template">
         <div class="job-card">
             <div class="job-header">
@@ -92,10 +150,9 @@
                     <span class="file-icon">📄</span>
                     <h3 class="file-name" title=""></h3>
                 </div>
-                <div class="job-actions" style="margin-top: 1rem; text-align: right;">
+                <div class="job-actions" style="margin-top: 0.75rem; text-align: right;">
                     <button class="btn btn-outline btn-open-pdf"
-                        style="padding: 0.3rem 0.6rem; font-size: 0.8rem; border-color: var(--primary); color: var(--primary);">Open
-                        PDF</button>
+                        style="padding: 0.3rem 0.6rem; font-size: 0.8rem; border-color: var(--primary); color: var(--primary);">Open PDF</button>
                     <button class="btn btn-outline btn-delete"
                         style="padding: 0.3rem 0.6rem; font-size: 0.8rem; border-color: #ef4444; color: #ef4444; margin-left: 0.5rem;">Delete</button>
                 </div>
@@ -111,7 +168,6 @@
         </div>
     </template>
 
-    <!-- Template for a connected client item -->
     <template id="client-item-template">
         <div class="client-item">
             <span class="client-dot pulse"></span>
@@ -121,6 +177,18 @@
             </div>
         </div>
     </template>
+
+    <!-- ===== RENAME MODAL ===== -->
+    <div id="rename-modal" class="modal-overlay">
+        <div class="modal-box">
+            <h3>✏️ Rename Shop</h3>
+            <input id="rename-input" type="text" class="modal-input" placeholder="Enter shop name...">
+            <div class="modal-actions">
+                <button id="rename-cancel" class="btn btn-outline">Cancel</button>
+                <button id="rename-save" class="btn btn-primary">Save</button>
+            </div>
+        </div>
+    </div>
 
     <script src="app.js"></script>
 </body>
