@@ -1,40 +1,58 @@
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('path');
 
+// Theme colors for the title bar overlay
+const THEMES = {
+    dark:  { color: '#1e293b', symbolColor: '#94a3b8' },
+    light: { color: '#ffffff', symbolColor: '#475569' }
+};
+
+let win;
+
 function createWindow() {
-    // Create the browser window.
-    const win = new BrowserWindow({
+    win = new BrowserWindow({
         width: 1280,
         height: 800,
         minWidth: 900,
         minHeight: 600,
         title: 'Print Direct Dashboard',
-        autoHideMenuBar: true, // Hide default menu for a cleaner look
+        autoHideMenuBar: true,
+        // Use hidden title bar so we can colour it to match our dashboard
+        titleBarStyle: 'hidden',
+        titleBarOverlay: {
+            color: THEMES.dark.color,
+            symbolColor: THEMES.dark.symbolColor,
+            height: 38
+        },
         webPreferences: {
             nodeIntegration: false,
             contextIsolation: true,
+            // Enable preload so renderer can send IPC messages
+            preload: path.join(__dirname, 'preload.js')
         },
-        backgroundColor: '#0f172a' // Match CSS bg-dark
+        backgroundColor: '#0f172a'
     });
 
-    // and load the index.html of the app.
     win.loadFile('index.html');
 
     // Optionally Open DevTools for debugging
     // win.webContents.openDevTools();
 }
 
-// This method will be called when Electron has finished
-// initialization and is ready to create browser windows.
+// Listen for theme change from renderer → update title bar overlay color
+ipcMain.on('theme-changed', (event, theme) => {
+    if (win && THEMES[theme]) {
+        win.setTitleBarOverlay(THEMES[theme]);
+    }
+});
+
 app.whenReady().then(() => {
     createWindow();
-
     app.on('activate', () => {
         if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });
 });
 
-// Quit when all windows are closed
 app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();
 });

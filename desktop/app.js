@@ -32,10 +32,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const themeToggle = document.getElementById('theme-toggle');
     themeToggle.checked = isLight;
+
+    // Apply initial title bar color
+    if (window.electron) window.electron.setTheme(isLight ? 'light' : 'dark');
+
     themeToggle.addEventListener('change', () => {
         const light = themeToggle.checked;
         document.body.classList.toggle('light-theme', light);
         localStorage.setItem('printshop_theme', light ? 'light' : 'dark');
+        // Update the native title bar overlay to match the new theme
+        if (window.electron) window.electron.setTheme(light ? 'light' : 'dark');
     });
 
     // =============================================
