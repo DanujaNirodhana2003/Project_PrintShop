@@ -3,7 +3,7 @@ const path = require('path');
 
 // Theme colors for the title bar overlay
 const THEMES = {
-    dark:  { color: '#1e293b', symbolColor: '#94a3b8' },
+    dark: { color: '#1e293b', symbolColor: '#94a3b8' },
     light: { color: '#ffffff', symbolColor: '#475569' }
 };
 
@@ -16,6 +16,7 @@ function createWindow() {
         minWidth: 900,
         minHeight: 600,
         title: 'Print Direct Dashboard',
+        icon: path.join(__dirname, '../icon.ico'), // Picks it up from the main folder!
         autoHideMenuBar: true,
         // Use hidden title bar so we can colour it to match our dashboard
         titleBarStyle: 'hidden',
