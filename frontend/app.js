@@ -51,10 +51,10 @@ document.addEventListener('DOMContentLoaded', () => {
             currentSessionId = data.session_id;
             currentShopId = data.shop_id;
 
-            // Generate a short user-friendly code from UUID
             const shortCode = currentSessionId.split('-')[0].toUpperCase();
 
-            shopIdDisplay.textContent = `Shop: ${currentShopId}`;
+            // Show the real shop name, not the internal ID
+            shopIdDisplay.textContent = data.shop_name || data.shop_id;
             sessionDisp.textContent = shortCode;
             showView('upload');
 

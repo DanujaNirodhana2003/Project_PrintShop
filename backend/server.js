@@ -33,8 +33,7 @@ app.use(cors({
     allowedHeaders: ['Content-Type']
 }));
 app.use(express.json());
-app.use(express.static(path.join(__dirname, '../frontend'))); // Serve frontend locally
-app.use('/desktop', express.static(path.join(__dirname, '../desktop'))); // Serve desktop app for testing
+app.use(express.static(path.join(__dirname, '../frontend'))); // Serve frontend only
 
 // -------------------------------------------------------
 // Auto-start Cloudflare Tunnel and capture its public URL
@@ -90,13 +89,25 @@ function startCloudflareTunnel(isManualRestart = false) {
 // Start tunnel on server launch
 startCloudflareTunnel();
 
-// Get current tunnel URL
-app.get('/api/tunnel-url', (req, res) => {
+// Secret token to protect internal-only API endpoints from public internet access.
+// The Electron dashboard sends this token in its requests.
+const INTERNAL_SECRET = 'printdirect-local-secret-2026';
+
+function requireLocalSecret(req, res, next) {
+    const token = req.headers['x-internal-token'];
+    if (token !== INTERNAL_SECRET) {
+        return res.status(403).json({ error: 'Forbidden' });
+    }
+    next();
+}
+
+// Get current tunnel URL (protected — only the local dashboard calls this)
+app.get('/api/tunnel-url', requireLocalSecret, (req, res) => {
     res.json({ url: tunnelUrl });
 });
 
-// Restart tunnel on demand (called by the dashboard Refresh button)
-app.post('/api/restart-tunnel', (req, res) => {
+// Restart tunnel on demand (protected — only the local dashboard calls this)
+app.post('/api/restart-tunnel', requireLocalSecret, (req, res) => {
     console.log('[Cloudflare] Manual restart requested...');
     startCloudflareTunnel(true);
     res.json({ success: true, message: 'Tunnel restarting. New URL will appear in ~10 seconds.' });
@@ -163,10 +174,32 @@ app.get('/api/session/init', (req, res) => {
     const shopId = req.query.shop;
     if (!shopId) return res.status(400).json({ error: 'Shop ID required' });
 
-    const sessionId = uuidv4();
-    db.run('INSERT INTO sessions (id, shop_id) VALUES (?, ?)', [sessionId, shopId], (err) => {
+    // Look up the real shop name from the database
+    db.get('SELECT name FROM shops WHERE id = ?', [shopId], (err, shop) => {
+        if (err || !shop) return res.status(404).json({ error: 'Shop not found' });
+
+        const sessionId = uuidv4();
+        db.run('INSERT INTO sessions (id, shop_id) VALUES (?, ?)', [sessionId, shopId], (err) => {
+            if (err) return res.status(500).json({ error: 'Database error' });
+            res.json({
+                session_id: sessionId,
+                shop_id: shopId,
+                shop_name: shop.name  // Return the real display name!
+            });
+        });
+    });
+});
+
+// Update shop name (protected — only called from the local Electron dashboard)
+app.patch('/api/shop/:shopId/name', requireLocalSecret, express.json(), (req, res) => {
+    const { name } = req.body;
+    const { shopId } = req.params;
+    if (!name || !name.trim()) return res.status(400).json({ error: 'Name is required' });
+
+    db.run('UPDATE shops SET name = ? WHERE id = ?', [name.trim(), shopId], function (err) {
         if (err) return res.status(500).json({ error: 'Database error' });
-        res.json({ session_id: sessionId, shop_id: shopId });
+        if (this.changes === 0) return res.status(404).json({ error: 'Shop not found' });
+        res.json({ success: true, name: name.trim() });
     });
 });
 
@@ -180,21 +213,28 @@ app.post('/api/upload', upload.single('document'), (req, res) => {
         return res.status(400).json({ error: 'Missing parameters or file' });
     }
 
-    const uploadId = uuidv4();
-    const filePath = file.filename; // store relative path
-
-    db.run(`INSERT INTO uploads (id, session_id, shop_id, file_name, file_path) VALUES (?, ?, ?, ?, ?)`,
-        [uploadId, session_id, shop_id, file.originalname, filePath],
-        function (err) {
-            if (err) return res.status(500).json({ error: 'Database error' });
-
-            const fileData = { id: uploadId, session_id, shop_id, file_name: file.originalname, status: 'Waiting' };
-            // Notify desktop app via WebSocket
-            io.to(shop_id).emit('new_upload', fileData);
-
-            res.json({ success: true, upload: fileData });
+    // Security: validate that shop_id actually exists in our database
+    // This prevents uploads being sent to fake/invented shop IDs
+    db.get('SELECT id FROM shops WHERE id = ?', [shop_id], (err, shop) => {
+        if (err || !shop) {
+            if (file) fs.unlinkSync(file.path); // clean up orphaned file
+            return res.status(404).json({ error: 'Shop not found' });
         }
-    );
+
+        const uploadId = uuidv4();
+        const filePath = file.filename;
+
+        db.run(`INSERT INTO uploads (id, session_id, shop_id, file_name, file_path) VALUES (?, ?, ?, ?, ?)`,
+            [uploadId, session_id, shop_id, file.originalname, filePath],
+            function (err) {
+                if (err) return res.status(500).json({ error: 'Database error' });
+
+                const fileData = { id: uploadId, session_id, shop_id, file_name: file.originalname, status: 'Waiting' };
+                io.to(shop_id).emit('new_upload', fileData);
+                res.json({ success: true, upload: fileData });
+            }
+        );
+    });
 });
 
 // 3. Get shop uploads (for desktop app initial load)
@@ -272,7 +312,6 @@ app.get('/api/upload/:uploadId/download', (req, res) => {
         const filePath = path.resolve(UPLOADS_DIR, row.file_path);
 
         if (fs.existsSync(filePath)) {
-            // Send file for browser to display/download
             res.sendFile(filePath, {
                 headers: {
                     'Content-Disposition': `inline; filename="${row.file_name}"`,
@@ -280,7 +319,8 @@ app.get('/api/upload/:uploadId/download', (req, res) => {
                 }
             });
         } else {
-            res.status(404).json({ error: 'File missing on disk! Path checked: ' + filePath });
+            // Note: don't leak internal file paths in error messages
+            res.status(404).json({ error: 'File not found on server. It may have been auto-cleaned.' });
         }
     });
 });

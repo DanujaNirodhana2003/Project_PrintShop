@@ -8,18 +8,33 @@ document.addEventListener('DOMContentLoaded', () => {
     const SOCKET_BASE = BACKEND_URL;
     const SHOP_ID = 'SHOP_123';
 
+    // Secret token — must match INTERNAL_SECRET in backend/server.js
+    // This protects internal-only endpoints (tunnel-url, restart-tunnel) from the public internet
+    const INTERNAL_SECRET = 'printdirect-local-secret-2026';
+
+    // Helper: fetch with the internal secret header pre-attached
+    function localFetch(url, options = {}) {
+        return fetch(url, {
+            ...options,
+            headers: {
+                ...(options.headers || {}),
+                'x-internal-token': INTERNAL_SECRET
+            }
+        });
+    }
+
     // =============================================
     // UI ELEMENT REFERENCES
     // =============================================
-    const statusBadge    = document.getElementById('connection-status');
-    const jobsContainer  = document.getElementById('jobs-container');
-    const template       = document.getElementById('job-card-template');
-    const emptyState     = document.getElementById('empty-state');
-    const statTotal      = document.getElementById('stat-total');
-    const statWaiting    = document.getElementById('stat-waiting');
-    const statClients    = document.getElementById('stat-clients');
-    const qrContainer    = document.getElementById('qr-code');
-    const qrUrlDisplay   = document.getElementById('qr-url-display');
+    const statusBadge = document.getElementById('connection-status');
+    const jobsContainer = document.getElementById('jobs-container');
+    const template = document.getElementById('job-card-template');
+    const emptyState = document.getElementById('empty-state');
+    const statTotal = document.getElementById('stat-total');
+    const statWaiting = document.getElementById('stat-waiting');
+    const statClients = document.getElementById('stat-clients');
+    const qrContainer = document.getElementById('qr-code');
+    const qrUrlDisplay = document.getElementById('qr-url-display');
 
     // State
     let jobs = [];
@@ -57,6 +72,20 @@ document.addEventListener('DOMContentLoaded', () => {
     const savedName = localStorage.getItem('printshop_name') || 'My Print Shop';
     applyShopName(savedName);
 
+    // On startup, always sync the locally saved name → database
+    // This fixes cases where the name was set in localStorage before we added DB support
+    (async () => {
+        try {
+            await localFetch(`${API_BASE}/shop/${SHOP_ID}/name`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: savedName })
+            });
+        } catch (e) {
+            console.warn('Could not sync shop name to server on startup:', e);
+        }
+    })();
+
     // =============================================
     // RENAME MODAL
     // =============================================
@@ -89,7 +118,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // =============================================
     // SETTINGS PANEL
     // =============================================
-    const settingsPanel   = document.getElementById('settings-panel');
+    const settingsPanel = document.getElementById('settings-panel');
     const settingsOverlay = document.getElementById('settings-overlay');
 
     function openSettings() {
@@ -109,12 +138,24 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('settings-close').addEventListener('click', closeSettings);
     settingsOverlay.addEventListener('click', closeSettings);
 
-    // Settings: Save shop name
-    document.getElementById('settings-save-name').addEventListener('click', () => {
+    // Settings: Save shop name (saves to localStorage AND the backend database)
+    document.getElementById('settings-save-name').addEventListener('click', async () => {
         const newName = document.getElementById('settings-shop-name').value.trim();
-        if (newName) {
-            localStorage.setItem('printshop_name', newName);
-            applyShopName(newName);
+        if (!newName) return;
+
+        // Save in localStorage for the dashboard display
+        localStorage.setItem('printshop_name', newName);
+        applyShopName(newName);
+
+        // Also persist to the database so mobile customers see the updated name
+        try {
+            await localFetch(`${API_BASE}/shop/${SHOP_ID}/name`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: newName })
+            });
+        } catch (e) {
+            console.warn('Could not sync shop name to server:', e);
         }
     });
 
@@ -135,7 +176,7 @@ document.addEventListener('DOMContentLoaded', () => {
         btn.textContent = '⏳ Generating...';
         btn.disabled = true;
         try {
-            await fetch(`${BACKEND_URL}/api/restart-tunnel`, { method: 'POST' });
+            await localFetch(`${BACKEND_URL}/api/restart-tunnel`, { method: 'POST' });
         } catch (e) { }
         setTimeout(() => {
             btn.textContent = '🔄 Generate New Tunnel URL';
@@ -181,7 +222,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function checkTunnelUrl() {
         try {
-            const res = await fetch(`${BACKEND_URL}/api/tunnel-url`);
+            const res = await localFetch(`${BACKEND_URL}/api/tunnel-url`);
             const data = await res.json();
             if (data.url) {
                 generateQR(`${data.url}/?shop=${SHOP_ID}`);
@@ -220,7 +261,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // =============================================
     function makeResizable(resizerId, targetId, side) {
         const resizer = document.getElementById(resizerId);
-        const target  = document.getElementById(targetId);
+        const target = document.getElementById(targetId);
         if (!resizer || !target) return;
 
         let startX, startWidth;
@@ -299,8 +340,8 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     const clientsContainer = document.getElementById('clients-container');
-    const emptyClients     = document.getElementById('empty-clients');
-    const clientTemplate   = document.getElementById('client-item-template');
+    const emptyClients = document.getElementById('empty-clients');
+    const clientTemplate = document.getElementById('client-item-template');
 
     socket.on('active_clients_list', (sessions) => {
         const valid = sessions.filter(s => s);
@@ -355,7 +396,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function renderJobs() {
-        statTotal.textContent   = jobs.length;
+        statTotal.textContent = jobs.length;
         statWaiting.textContent = jobs.filter(j => j.status === 'Waiting').length;
 
         jobsContainer.innerHTML = '';
@@ -368,9 +409,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
         jobs.forEach(job => {
             const clone = template.content.cloneNode(true);
-            const card  = clone.querySelector('.job-card');
+            const card = clone.querySelector('.job-card');
 
-            card.dataset.id     = job.id;
+            card.dataset.id = job.id;
             card.dataset.status = job.status;
 
             const shortSession = job.session_id ? job.session_id.split('-')[0].toUpperCase() : 'N/A';
